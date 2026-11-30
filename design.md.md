@@ -12,9 +12,11 @@ Effectively we need to define following classes/structs:
 
 \`\`\`  
 Class Database {  
-vector\<Table\> tables  
+unordered\_map\<String, Table\> tables  // keyed by table name  
 };  
 \`\`\`
+
+Tables are stored in an unordered\_map rather than a vector, because a vector moves its elements when it grows, which would invalidate any Table\& handed out earlier. Map nodes never move, so a Table\& stays valid until that table is removed. Table names can be listed (sorted) with tableNames().
 
 ## Table
 

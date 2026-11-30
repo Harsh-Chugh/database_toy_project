@@ -5,6 +5,7 @@
 #include <set>
 #include <stdexcept>
 #include <string>
+#include <unordered_map>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -160,51 +161,57 @@ private:
     Row::Id nextRowId_ = 1;
 };
 
+// References returned by createTable() and getTable() remain valid until that
+// table is removed.
 class Database
 {
 public:
     Table &createTable(std::string name, Schema schema)
     {
-        if (std::any_of(tables_.begin(), tables_.end(),
-                        [&name](const Table &table)
-                        { return table.name() == name; }))
+        // try_emplace constructs the Table only if the name is not already
+        // present. If the Table constructor throws (e.g. empty name), the map
+        // is left unchanged.
+        auto [entry, inserted] = tables_.try_emplace(name, name, std::move(schema));
+        if (!inserted)
         {
             throw std::invalid_argument("A table with this name already exists");
         }
-
-        tables_.emplace_back(std::move(name), std::move(schema));
-        return tables_.back();
+        return entry->second;
     }
 
     Table &getTable(const std::string &name)
     {
-        const auto table = std::find_if(tables_.begin(), tables_.end(),
-                                        [&name](const Table &candidate)
-                                        { return candidate.name() == name; });
-        if (table == tables_.end())
+        const auto entry = tables_.find(name);
+        if (entry == tables_.end())
         {
             throw std::out_of_range("Table not found: " + name);
         }
-        return *table;
+        return entry->second;
     }
 
     const Table &getTable(const std::string &name) const
     {
-        const auto table = std::find_if(tables_.begin(), tables_.end(),
-                                        [&name](const Table &candidate)
-                                        { return candidate.name() == name; });
-        if (table == tables_.end())
+        const auto entry = tables_.find(name);
+        if (entry == tables_.end())
         {
             throw std::out_of_range("Table not found: " + name);
         }
-        return *table;
+        return entry->second;
     }
 
-    const std::vector<Table> &tables() const noexcept
+    // Names of all tables, sorted alphabetically.
+    std::vector<std::string> tableNames() const
     {
-        return tables_;
+        std::vector<std::string> names;
+        names.reserve(tables_.size());
+        for (const auto &entry : tables_)
+        {
+            names.push_back(entry.first);
+        }
+        std::sort(names.begin(), names.end());
+        return names;
     }
 
 private:
-    std::vector<Table> tables_;
+    std::unordered_map<std::string, Table> tables_;
 };
